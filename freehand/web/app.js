@@ -2985,6 +2985,117 @@ function commandPalette() {
   }, "palette").finally(cancel);
 }
 
+// ---- recall: full-text search across past conversations -----------------------------------------------------------
+// A fuzzy search over every session's messages (served by /api/recall). Each hit opens the session and reveals the
+// matching message. Local only; the keyboard shortcut is Ctrl/⌘+Shift+K.
+function recallFlash(node) {
+  node.classList.remove("recall-flash");
+  void node.offsetWidth;
+  node.classList.add("recall-flash");
+  setTimeout(() => node.classList.remove("recall-flash"), 2200);
+}
+
+function revealRecallMessage(seq) {
+  const pick = () => [...log.querySelectorAll(".you, .say.final")][seq];
+  requestAnimationFrame(() => {
+    const node = pick();
+    if (node) { node.scrollIntoView({ block: "center" }); recallFlash(node); return; }
+    loadThrough(0, () => true).then(() => {
+      const older = pick();
+      if (older) { older.scrollIntoView({ block: "center" }); recallFlash(older); }
+    });
+  });
+}
+
+function openRecallItem(item) {
+  const seq = (item.snippets && item.snippets[0]) ? item.snippets[0].seq : null;
+  guard(openSession)(item.id).then(() => {
+    if (seq !== null && view.session === item.id) revealRecallMessage(seq);
+  }).catch(() => {});
+}
+
+function conversationRecall() {
+  closeMenus();
+  let timer, request;
+  const cancel = () => { clearTimeout(timer); request?.abort(); };
+  openDialog((box, done) => {
+    box.setAttribute("aria-label", "Recall conversations");
+    box.append(el("h2", "", "Recall"));
+    const search = el("input", "palette-search");
+    search.type = "search";
+    search.placeholder = "Search past conversations — fuzzy, across all projects…";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    const results = el("div", "palette-results recall-results");
+    const status = el("p", "lede");
+    let items = [], at = 0, generation = 0;
+    const run = (item) => { done(null); openRecallItem(item); };
+    const mark = () => {
+      results.querySelectorAll('[role="option"]').forEach((row, i) => {
+        row.classList.toggle("on", i === at);
+        row.setAttribute("aria-selected", String(i === at));
+        if (i === at) row.scrollIntoView({ block: "nearest" });
+      });
+    };
+    const draw = (data) => {
+      const q = search.value.trim();
+      items = [];
+      results.replaceChildren();
+      if (!data || !data.results || !data.results.length) {
+        status.textContent = data ? "No matches — try fewer or different words" : "";
+        return;
+      }
+      data.results.forEach((r, i) => {
+        const row = el("button", "recall-hit");
+        row.type = "button";
+        row.tabIndex = -1;
+        row.setAttribute("role", "option");
+        const head = el("span", "recall-head");
+        head.append(el("span", "name", r.title || "(no title)"),
+                    el("small", "", [r.project || "No project", r.updated].filter(Boolean).join(" · ")));
+        row.append(head);
+        for (const s of (r.snippets || []).slice(0, 3)) {
+          const line = el("span", "recall-snippet");
+          line.append(el("span", "recall-role", s.role === "assistant" ? "model" : "you"), hitLine(s.text, q));
+          row.append(line);
+        }
+        row.addEventListener("click", () => run(r));
+        row.addEventListener("pointermove", () => { at = i; mark(); });
+        results.append(row);
+        items.push(r);
+      });
+      status.textContent = "↑ ↓ choose · Enter opens & locates · Esc closes";
+      at = 0;
+      mark();
+    };
+    search.addEventListener("input", () => {
+      const mine = ++generation, q = search.value.trim();
+      cancel();
+      draw(null);
+      if (!q) { status.textContent = ""; return; }
+      status.textContent = "Searching conversations…";
+      timer = setTimeout(async () => {
+        try {
+          request = new AbortController();
+          const data = await api(`/api/recall?q=${encodeURIComponent(q)}&limit=40`, undefined, request.signal);
+          if (mine === generation && box.open && search.isConnected) draw(data);
+        } catch (err) { if (mine === generation && search.isConnected) status.textContent = err.message; }
+      }, 180);
+    });
+    search.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        at = (at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % Math.max(1, items.length);
+        mark();
+      } else if (event.key === "Enter") { event.preventDefault(); if (items[at]) run(items[at]); }
+      else if (event.key === "Escape") { event.preventDefault(); done(null); }
+    });
+    box.append(search, results, status);
+    setTimeout(() => search.focus());
+  }, "palette recall").finally(cancel);
+}
+
 function initPanelResize() {
   for (const [id, prop, min, max, direction] of [
     ["side", "--sidebar-width", 210, 420, 1], ["drawer", "--drawer-width", 340, 900, -1],
@@ -7521,6 +7632,9 @@ const filterSessions = () => search(true);
 $("quick").replaceChildren(icon("search"), el("span", "", "Search"), el("kbd", "", `${MOD}K`));
 $("quick").title = `Sessions, projects and actions (${MOD}K)`;
 $("quick").addEventListener("click", commandPalette);
+$("recall").replaceChildren(icon("rewind"), el("span", "", "Recall"), el("kbd", "", `${MOD}Shift+K`));
+$("recall").title = `Recall past conversations (${MOD}Shift+K)`;
+$("recall").addEventListener("click", conversationRecall);
 let searchTimer = 0, searchRequest;
 function cancelSearch() {
   clearTimeout(searchTimer);
@@ -7765,6 +7879,9 @@ document.addEventListener("keydown", (event) => {
                      || (event.key.toLowerCase() === "o" && event.shiftKey))) {   // ⇧⌘O, as ChatGPT: browsers keep ⌘N
     event.preventDefault();
     clearSession();
+  } else if (mod && event.shiftKey && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    conversationRecall();
   } else if (mod && event.key.toLowerCase() === "k") {
     event.preventDefault();
     commandPalette();

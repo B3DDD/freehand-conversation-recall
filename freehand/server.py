@@ -37,8 +37,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from freehand import (__version__, attachments, connections, export, mcp, modelicons, session, session_search,
-                      snapshots, ui, usercommands, workbench)
+from freehand import (__version__, attachments, connections, export, mcp, modelicons, recall, session,
+                      session_search, snapshots, ui, usercommands, workbench)
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
 from freehand.html_preview import HTML_FILES, HTMLPreviews
 from freehand.runtime import auth, osutil, providers
@@ -313,6 +313,7 @@ class Hub:
         self.controllers: dict[str, Controller] = {}
         self.sidebar_index = session.SidebarIndex()
         self.search_index = session_search.Index(lambda: self.listed_sessions(_interactive))
+        self.recall_lock = threading.Lock()
         self.lock = threading.Lock()
         self._signin_lock = threading.Lock()
         self.signin: dict[str, Any] = {}             # the ChatGPT sign-in under way, if any: its address, how it ended
@@ -538,6 +539,15 @@ class Hub:
         matches = [{"path": p["path"], "name": p["name"], "count": p["count"]}
                    for p in projects if not p["missing"] and project_matches(p["name"], p["path"], needle)]
         return {"hits": self.search(q, snapshot=snapshot, names=names), "projects": matches[:10]}
+
+    def recall(self, q: str, limit: int = 30) -> dict[str, Any]:
+        """Full-text recall across every session's messages (local, ranked, with snippets)."""
+        q = str(q or "")[:200]
+        if not q.strip():
+            return {"query": "", "normalizedQuery": "", "truncated": False, "limit": limit,
+                    "totalMatches": 0, "tookMs": 0, "results": []}
+        with self.recall_lock:
+            return recall.search(auth.home(), q, limit=limit, include_trash=True)
 
     def sidebar(self, query: dict[str, str]) -> dict[str, Any]:
         """Page one list independently of the polled overview. Filter before slicing, even for older titles."""
@@ -1095,6 +1105,10 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"commands": hub.commands(hub.location(query), hub.controller(sid) if sid else None)})
         elif parts == ["api", "settings"]:
             self.json(hub.settings(hub.location(query)))
+        elif parts == ["api", "recall"]:
+            q = str(query.get("q") or "")[:200]
+            limit = int(query["limit"]) if str(query.get("limit") or "").isdigit() else 30
+            self.json(hub.recall(q, limit))
         elif parts == ["api", "search"]:
             q = str(query.get("q") or "")[:200]
 

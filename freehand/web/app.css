@@ -2157,3 +2157,33 @@ dialog.settings .connections-panel .connection-model-row .wb-field input { width
     width: 0; flex: 1; min-width: 0;
   }
 }
+
+/* conversation-recall: full-text search across past sessions */
+.recall-results { max-height: min(520px, 60dvh); }
+.recall-hit {
+  display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0;
+  border: 0; border-radius: var(--radius-m); background: none; color: var(--ink);
+  font-family: inherit; font-size: var(--text-m); cursor: pointer;
+}
+.recall-hit:hover, .recall-hit.on { background: var(--hover); }
+.recall-head { display: flex; align-items: baseline; gap: 10px; }
+.recall-head .name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600;
+}
+.recall-head small {
+  color: var(--muted); flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.recall-snippet { display: block; margin-top: 5px; font-size: var(--text-s); line-height: 1.5; color: var(--soft); }
+.recall-snippet .line { white-space: normal; }
+.recall-snippet mark { background: var(--select); color: var(--ink); border-radius: 2px; padding: 0 1px; }
+.recall-role {
+  display: inline-block; min-width: 42px; margin-right: 8px;
+  font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--faint);
+}
+.recall-role.you { color: var(--accent); }
+.recall-role.model { color: var(--violet); }
+.recall-flash { animation: recall-flash 2.2s ease; }
+@keyframes recall-flash {
+  0% { box-shadow: 0 0 0 2px var(--accent); background: var(--select); }
+  100% { box-shadow: none; background: transparent; }
+}
