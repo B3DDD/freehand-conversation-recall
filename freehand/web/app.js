@@ -2995,22 +2995,30 @@ function recallFlash(node) {
   setTimeout(() => node.classList.remove("recall-flash"), 2200);
 }
 
-function revealRecallMessage(seq) {
-  const pick = () => [...log.querySelectorAll(".you, .say.final")][seq];
+function revealRecallMessage(seq, q) {
+  const pick = () => [...log.querySelectorAll(".you, .say")][seq];
+  const flash = (node) => { node.scrollIntoView({ block: "center" }); recallFlash(node); };
+  const findFallback = () => {
+    if (!q) return;
+    $("findbar").hidden = false;
+    $("findtext").value = q;
+    findMatches();
+  };
   requestAnimationFrame(() => {
     const node = pick();
-    if (node) { node.scrollIntoView({ block: "center" }); recallFlash(node); return; }
-    loadThrough(0, () => true).then(() => {
+    if (node) { flash(node); return; }
+    const finish = () => {
       const older = pick();
-      if (older) { older.scrollIntoView({ block: "center" }); recallFlash(older); }
-    });
+      if (older) flash(older); else findFallback();
+    };
+    if (log.querySelector(".earlier")) loadThrough(0, () => true).then(finish); else finish();
   });
 }
 
-function openRecallItem(item) {
+function openRecallItem(item, q) {
   const seq = (item.snippets && item.snippets[0]) ? item.snippets[0].seq : null;
   guard(openSession)(item.id).then(() => {
-    if (seq !== null && view.session === item.id) revealRecallMessage(seq);
+    if (view.session === item.id) revealRecallMessage(seq, q);
   }).catch(() => {});
 }
 
@@ -3029,7 +3037,7 @@ function conversationRecall() {
     const results = el("div", "palette-results recall-results");
     const status = el("p", "lede");
     let items = [], at = 0, generation = 0;
-    const run = (item) => { done(null); openRecallItem(item); };
+    const run = (item) => { done(null); openRecallItem(item, search.value.trim()); };
     const mark = () => {
       results.querySelectorAll('[role="option"]').forEach((row, i) => {
         row.classList.toggle("on", i === at);
