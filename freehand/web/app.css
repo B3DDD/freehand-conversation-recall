@@ -2200,3 +2200,103 @@ dialog.settings .connections-panel .connection-model-row .wb-field input { width
     width: 0; flex: 1; min-width: 0;
   }
 }
+
+/* conversation-recall: search everything across every conversation */
+dialog.recall {
+  width: min(720px, calc(100vw - 24px));
+  max-height: min(820px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.recall-top { padding: 20px 22px 12px; }
+.recall-title { margin: 0; font-size: var(--text-2xl); font-weight: 600; letter-spacing: -.02em; }
+.recall-sub { margin: 4px 0 0; color: var(--muted); font-size: var(--text-s); line-height: 1.5; }
+.recall-search {
+  display: flex; align-items: center; gap: 10px; margin: 0 22px; padding: 0 14px; height: 46px;
+  border: 1px solid var(--hair); border-radius: var(--radius-l); background: var(--raised);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.recall-search:focus-within { border-color: var(--edge); box-shadow: var(--ring); }
+.recall-search-icon { display: inline-flex; color: var(--faint); flex: none; }
+.recall-input {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+  color: var(--ink); font: inherit; font-size: var(--text-l);
+}
+.recall-input::placeholder { color: var(--faint); }
+.recall-input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.recall-kbd {
+  flex: none; font-size: var(--text-xs); color: var(--faint);
+  border: 1px solid var(--hair); border-radius: var(--radius-xs); padding: 2px 6px; background: var(--bg);
+}
+.recall-status {
+  margin: 10px 24px 0; min-height: 16px; color: var(--faint);
+  font-size: var(--text-xs); font-variant-numeric: tabular-nums;
+}
+.recall-recent { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 24px 0; }
+.recall-recent-label { font-size: var(--text-xs); color: var(--faint); margin-right: 2px; }
+.recall-chip {
+  border: 1px solid var(--hair); background: var(--bg); color: var(--soft);
+  border-radius: var(--radius-full); padding: 3px 10px; font: inherit; font-size: var(--text-xs); cursor: pointer;
+}
+.recall-chip:hover { background: var(--hover); color: var(--ink); }
+.recall-results {
+  max-height: min(520px, 56dvh); overflow-y: auto; margin: 10px 14px 0; padding: 0 6px 6px;
+  overscroll-behavior: contain;
+}
+.recall-hit {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit;
+  font: inherit; padding: 12px 12px 12px 14px; border-radius: var(--radius-m); position: relative; cursor: pointer;
+}
+.recall-hit + .recall-hit { margin-top: 2px; }
+.recall-hit:hover, .recall-hit.on { background: var(--hover); }
+.recall-hit.on::before {
+  content: ""; position: absolute; left: 4px; top: 14px; bottom: 14px; width: 2px; border-radius: 2px;
+  background: var(--accent);
+}
+.recall-hit-head { display: flex; align-items: center; gap: 8px; }
+.recall-hit-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 600; font-size: var(--text-l);
+}
+.recall-hit-badge {
+  flex: none; min-width: 18px; text-align: center; padding: 1px 7px; border-radius: var(--radius-full);
+  background: var(--fill); color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums;
+}
+.recall-hit-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--faint); font-size: var(--text-xs); }
+.recall-hit-meta span + span::before { content: "·"; margin-right: 8px; }
+.recall-hit-flag { color: var(--amber); }
+.recall-snips { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+.recall-snip { display: flex; align-items: baseline; gap: 8px; }
+.recall-role {
+  flex: none; width: 58px; font-size: var(--text-xs); font-weight: 500; color: var(--faint);
+  letter-spacing: .02em; white-space: nowrap;
+}
+.recall-role[data-role="user"] { color: var(--accent); }
+.recall-role[data-role="assistant"] { color: var(--violet); }
+.recall-role[data-role="thinking"] { color: var(--amber); }
+.recall-role[data-role="tool"] { color: var(--ok); }
+.recall-role[data-role="output"] { color: var(--muted); }
+.recall-snip .line {
+  flex: 1; min-width: 0; color: var(--soft); font-size: var(--text-s); line-height: 1.55;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.recall-snip mark { background: var(--select); color: var(--ink); border-radius: 2px; padding: 0 1px; }
+.recall-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 24px 30px; color: var(--muted); }
+.recall-empty-icon { display: inline-flex; color: var(--faint); margin-bottom: 10px; }
+.recall-empty-title { margin: 0; color: var(--soft); font-size: var(--text-m); font-weight: 500; }
+.recall-empty-sub { margin: 6px 0 0; color: var(--faint); font-size: var(--text-s); max-width: 38ch; line-height: 1.5; }
+.recall-foot {
+  display: flex; align-items: center; gap: 16px; padding: 10px 22px 14px; border-top: 1px solid var(--hair);
+  color: var(--faint); font-size: var(--text-xs);
+}
+.recall-hint { display: inline-flex; align-items: center; gap: 6px; }
+.recall-hint kbd { font-size: var(--text-xs); border: 1px solid var(--hair); border-radius: var(--radius-xs); padding: 1px 5px; background: var(--bg); }
+.recall-flash { animation: recall-flash 2.2s ease; }
+@keyframes recall-flash {
+  0% { box-shadow: 0 0 0 2px var(--accent); background: var(--select); }
+  100% { box-shadow: none; background: transparent; }
+}
+@media (max-width: 640px) {
+  .recall-role { width: 46px; }
+  .recall-snip { flex-direction: column; gap: 2px; }
+}

@@ -3069,6 +3069,265 @@ function commandPalette() {
   }, "palette").finally(cancel);
 }
 
+// ---- recall: full-text search across past conversations -----------------------------------------------------------
+// Searches everything in every session: the person's messages, the model's replies and thinking, the commands it ran
+// and their output (served by /api/recall). A hit opens the session and reveals the matching message.
+// Keyboard shortcut: Ctrl/⌘+Shift+K.
+function recallZh() {
+  return /^zh/i.test(document.documentElement.lang || "");
+}
+function RL(en, zh) { return recallZh() ? zh : en; }
+const RECALL_ROLES = {
+  user: () => RL("You", "你"), assistant: () => RL("Model", "模型"),
+  thinking: () => RL("Thinking", "思考"), tool: () => RL("Tool", "工具"),
+  output: () => RL("Output", "输出"), context: () => RL("Shared", "共享"),
+};
+
+function recallMark(text, ranges) {
+  const node = el("span", "line");
+  if (!Array.isArray(ranges) || !ranges.length) { node.textContent = text; return node; }
+  let at = 0;
+  for (const range of ranges) {
+    const a = Math.max(0, Math.min(text.length, range[0])), b = Math.max(a, Math.min(text.length, range[1]));
+    if (a > at) node.append(text.slice(at, a));
+    if (b > a) node.append(el("mark", "", text.slice(a, b)));
+    at = Math.max(at, b);
+  }
+  if (at < text.length) node.append(text.slice(at));
+  return node;
+}
+
+function recallRecent() {
+  try {
+    const value = JSON.parse(localStorage.getItem("freehand.recall.recent") || "[]");
+    return Array.isArray(value) ? value.filter((x) => typeof x === "string").slice(0, 6) : [];
+  } catch { return []; }
+}
+
+function rememberRecallQuery(q) {
+  if (!q) return;
+  try {
+    localStorage.setItem("freehand.recall.recent", JSON.stringify([q, ...recallRecent().filter((x) => x !== q)].slice(0, 6)));
+  } catch { /* storage unavailable */ }
+}
+
+// The matched words from the snippet (or the query when the snippet has no highlight). Finding them in the rendered
+// conversation works whether the hit is a message, a thought, a command or its output, and opens folded work.
+function recallTerm(item, q) {
+  const first = item.snippets && item.snippets[0];
+  if (first && Array.isArray(first.highlights) && first.highlights.length) {
+    const range = first.highlights[0];
+    const term = (first.text || "").slice(range[0], range[1]).trim();
+    if (term) return term;
+  }
+  return q || "";
+}
+
+function revealRecallText(term) {
+  if (!term) return;
+  const run = () => {
+    finder.includeWork = true;
+    finder.ranges = findTextRanges(term, "all");
+    finder.at = 0;
+    if (!finder.ranges.length) return false;
+    showMatch(true);
+    return true;
+  };
+  requestAnimationFrame(() => {
+    if (run()) return;
+    if (log.querySelector(".earlier")) loadThrough(0, () => true).then(() => run());
+  });
+}
+
+function openRecallItem(item, q) {
+  const term = recallTerm(item, q);
+  guard(openSession)(item.id).then(() => {
+    if (view.session === item.id) revealRecallText(term);
+  }).catch(() => {});
+}
+
+function conversationRecall() {
+  closeMenus();
+  let timer, request;
+  const cancel = () => { clearTimeout(timer); request?.abort(); };
+  openDialog((box, done) => {
+    box.setAttribute("aria-label", "Recall conversations");
+    // header
+    const top = el("div", "recall-top");
+    const heading = el("div", "recall-heading");
+    heading.append(el("h2", "recall-title", "Recall"));
+    heading.append(el("p", "recall-sub", RL(
+      "Search everything you've asked, answered, and run — across every conversation.",
+      "在全部会话里搜索你说过的话、模型的回答，以及中间的过程——思考、命令与输出。")));
+    top.append(heading);
+    // search
+    const searchWrap = el("div", "recall-search");
+    const iconWrap = el("span", "recall-search-icon");
+    iconWrap.append(icon("search"));
+    const search = el("input", "recall-input");
+    search.type = "search";
+    search.placeholder = RL("Try a phrase you remember…", "输入一句你记得的话…");
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    search.setAttribute("aria-label", search.placeholder);
+    search.setAttribute("role", "combobox");
+    search.setAttribute("aria-expanded", "true");
+    search.setAttribute("aria-controls", "recall-results");
+    search.setAttribute("aria-autocomplete", "list");
+    searchWrap.append(iconWrap, search, el("kbd", "recall-kbd", "Esc"));
+    // body
+    const status = el("p", "recall-status");
+    status.setAttribute("role", "status");
+    const recentWrap = el("div", "recall-recent");
+    const results = el("div", "recall-results");
+    results.id = "recall-results";
+    results.setAttribute("role", "listbox");
+    results.setAttribute("aria-label", "Recall results");
+    const foot = el("div", "recall-foot");
+    const hint = (key, label) => {
+      const span = el("span", "recall-hint");
+      span.append(el("kbd", "", key), el("span", "", label));
+      return span;
+    };
+    foot.append(hint("↑ ↓", RL("Navigate", "选择")), hint("↵", RL("Open & locate", "打开并定位")),
+                hint("Esc", RL("Close", "关闭")));
+    box.append(top, searchWrap, status, recentWrap, results, foot);
+
+    let items = [], at = 0, generation = 0;
+    const run = (item) => { done(null); openRecallItem(item, search.value.trim()); };
+
+    const mark = () => {
+      results.querySelectorAll('[role="option"]').forEach((row, i) => {
+        row.classList.toggle("on", i === at);
+        row.setAttribute("aria-selected", String(i === at));
+        if (i === at) {
+          search.setAttribute("aria-activedescendant", row.id);
+          row.scrollIntoView({ block: "nearest" });
+        }
+      });
+      if (!items.length) search.removeAttribute("aria-activedescendant");
+    };
+
+    const drawRecent = () => {
+      recentWrap.replaceChildren();
+      if (search.value.trim()) return;
+      const recent = recallRecent();
+      if (!recent.length) return;
+      recentWrap.append(el("span", "recall-recent-label", RL("Recent", "最近")));
+      for (const q of recent) {
+        const chip = el("button", "recall-chip", q);
+        chip.type = "button";
+        chip.addEventListener("click", () => {
+          search.value = q;
+          search.dispatchEvent(new Event("input", { bubbles: true }));
+          search.focus();
+        });
+        recentWrap.append(chip);
+      }
+    };
+
+    const drawEmpty = (title, sub) => {
+      const empty = el("div", "recall-empty");
+      const iconWrap2 = el("span", "recall-empty-icon");
+      iconWrap2.append(icon("rewind"));
+      empty.append(iconWrap2, el("p", "recall-empty-title", title), el("p", "recall-empty-sub", sub));
+      results.replaceChildren(empty);
+    };
+
+    const drawIdle = () => {
+      items = [];
+      status.textContent = "";
+      drawRecent();
+      drawEmpty(RL("Search your history", "搜索你的历史"),
+                RL("Words from a question, an answer, a command, or its output.",
+                   "可以是问题、回答、命令，或命令输出里的任意片段。"));
+    };
+
+    const draw = (data) => {
+      items = [];
+      results.replaceChildren();
+      recentWrap.replaceChildren();
+      if (!data || !data.results || !data.results.length) {
+        status.textContent = "";
+        const q = search.value.trim();
+        if (q) drawEmpty(RL(`No matches for “${q}”`, `没有匹配“${q}”的结果`),
+                         RL("Try fewer or different words — recall matches words, not meaning.",
+                            "试试更少或不同的词——它匹配字词，不是语义。"));
+        else drawIdle();
+        return;
+      }
+      data.results.forEach((r, i) => {
+        const row = el("button", "recall-hit");
+        row.type = "button";
+        row.tabIndex = -1;
+        row.id = `recall-hit-${i}`;
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", "false");
+
+        const head = el("div", "recall-hit-head");
+        head.append(el("span", "recall-hit-title", r.title || RL("(no title)", "(无标题)")));
+        if (r.matchCount) head.append(el("span", "recall-hit-badge", String(r.matchCount)));
+        const meta = el("div", "recall-hit-meta");
+        meta.append(el("span", "", r.project || RL("No project", "无项目")));
+        if (r.updated) meta.append(el("span", "", r.updated));
+        if (r.trash) meta.append(el("span", "recall-hit-flag", RL("Trashed", "回收站")));
+
+        const snips = el("div", "recall-snips");
+        for (const s of (r.snippets || []).slice(0, 3)) {
+          const line = el("div", "recall-snip");
+          const label = RECALL_ROLES[s.role];
+          const role = el("span", "recall-role", label ? label() : (s.role || RL("Note", "记录")));
+          role.dataset.role = s.role || "user";
+          line.append(role, recallMark(s.text || "", s.highlights));
+          snips.append(line);
+        }
+        row.append(head, meta, snips);
+        row.addEventListener("click", () => run(r));
+        row.addEventListener("pointermove", () => { if (at !== i) { at = i; mark(); } });
+        results.append(row);
+        items.push(r);
+      });
+      status.textContent = recallZh()
+        ? `${data.totalMatches} 个会话 · ${data.tookMs} ms`
+        : `${data.totalMatches} ${data.totalMatches === 1 ? "conversation" : "conversations"} · ${data.tookMs} ms`;
+      at = 0;
+      mark();
+    };
+
+    search.addEventListener("input", () => {
+      const mine = ++generation, q = search.value.trim();
+      cancel();
+      if (!q) { drawIdle(); return; }
+      drawRecent();
+      status.textContent = RL("Searching…", "搜索中…");
+      timer = setTimeout(async () => {
+        try {
+          request = new AbortController();
+          const data = await api(`/api/recall?q=${encodeURIComponent(q)}&limit=40`, undefined, request.signal);
+          if (mine === generation && box.open && search.isConnected) {
+            draw(data);
+            if (data.results && data.results.length) rememberRecallQuery(q);
+          }
+        } catch (err) { if (mine === generation && search.isConnected) status.textContent = err.message; }
+      }, 180);
+    });
+
+    search.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!items.length) return;
+        at = (at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        mark();
+      } else if (event.key === "Enter") { event.preventDefault(); if (items[at]) run(items[at]); }
+      else if (event.key === "Escape") { event.preventDefault(); done(null); }
+    });
+
+    drawIdle();
+    setTimeout(() => search.focus());
+  }, "palette recall").finally(cancel);
+}
+
 function initPanelResize() {
   for (const [id, prop, min, max, direction] of [
     ["side", "--sidebar-width", 210, 420, 1], ["drawer", "--drawer-width", 340, 900, -1],
@@ -7702,6 +7961,9 @@ const filterSessions = () => search(true);
 $("quick").replaceChildren(icon("search"), el("span", "", "Search"), el("kbd", "", `${MOD}K`));
 $("quick").title = `Sessions, projects and actions (${MOD}K)`;
 $("quick").addEventListener("click", commandPalette);
+$("recall").replaceChildren(icon("rewind"), el("span", "", "Recall"), el("kbd", "", `${MOD}Shift+K`));
+$("recall").title = `Recall past conversations (${MOD}Shift+K)`;
+$("recall").addEventListener("click", conversationRecall);
 let searchTimer = 0, searchRequest;
 function cancelSearch() {
   clearTimeout(searchTimer);
@@ -7946,6 +8208,9 @@ document.addEventListener("keydown", (event) => {
                      || (event.key.toLowerCase() === "o" && event.shiftKey))) {   // ⇧⌘O, as ChatGPT: browsers keep ⌘N
     event.preventDefault();
     clearSession();
+  } else if (mod && event.shiftKey && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    conversationRecall();
   } else if (mod && event.key.toLowerCase() === "k") {
     event.preventDefault();
     commandPalette();

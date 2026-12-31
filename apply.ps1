@@ -12,5 +12,6 @@ Copy-Item (Join-Path $here 'freehand\server.py')   (Join-Path $Target 'server.py
 Copy-Item (Join-Path $here 'freehand\web\app.js')    (Join-Path $Target 'web\app.js') -Force
 Copy-Item (Join-Path $here 'freehand\web\index.html')(Join-Path $Target 'web\index.html') -Force
 Copy-Item (Join-Path $here 'freehand\web\app.css')   (Join-Path $Target 'web\app.css') -Force
+Copy-Item (Join-Path $here 'freehand\web\i18n.js')   (Join-Path $Target 'web\i18n.js') -Force
 Write-Host "Applied conversation-recall UI patch to $Target"
 Write-Host "Restart `freehand web` (or quit and reopen the desktop app) to take effect."
