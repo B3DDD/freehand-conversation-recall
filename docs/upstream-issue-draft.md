@@ -1,4 +1,4 @@
-﻿# Issue 草稿（中英对照）— 提交给 microsoft/FreeHand
+# Issue 草稿（中英对照）— 提交给 microsoft/FreeHand
 
 > 用法：复制下面「English」段到新 issue 的标题/正文；「中文」段用于你核对。
 > 提交前把两处 `https://github.com/B3DDD/freehand-conversation-recall` 换成真实地址；**截图建议直接拖进 GitHub issue 文本框上传**（草稿里的相对路径在 issue 里不会渲染）。
@@ -51,8 +51,8 @@ I have a working patch against Freehand **0.2.2** (backend + UI), browser-verifi
 
 - Engine: `freehand/recall.py` — standard-library only, Python 3.9+. Full-history extraction (journal-first, rewind-aware, transcript fallback), deterministic fuzzy scoring (Han bigrams, Latin words + char trigrams, smoothed DF, coverage/order/title/phrase), role-labeled snippets, incremental cache under `$FREEHAND_HOME/storages/conversation-recall/`.
 - Server: a small addition to `server.py` (`Hub.recall` + `GET /api/recall`).
-- UI: `web/index.html`, `web/app.js`, `web/app.css`, and one line in `web/i18n.js` (so the dialog is not auto-translated); localized for English and Chinese; follows the existing theme variables (light/dark).
-- Tests: 7 offline unit tests (full-history extraction + rewind, thinking/tool/output matching, Chinese fuzzy ranking and weak-match rejection, English queries, cache refresh/corruption, title fallback, trash opt-in) — all pass.
+- UI: `web/index.html`, `web/app.js`, `web/app.css`, `web/i18n.js` (dialog excluded from auto-translation, 11 new keys added to the source catalog and all locale packs); follows the existing theme variables (light/dark).
+- Tests: 8 offline pytest tests (full-history extraction + rewind, thinking/tool/output matching, Chinese fuzzy ranking and weak-match rejection, English queries, cache refresh/corruption, title fallback, trash opt-in, and an authenticated `/api/recall` round trip) — all pass; `pyflakes` and the locale catalog check pass.
 - On my machine (7 real sessions, 0.2.2): the index holds 7 user / 31 assistant / 46 thinking / 52 tool / 49 output messages; searching «索引» returns 2 conversations, one matched only in command output; clicking a hit opens the session, highlights 23 matches and expands 2 folded work blocks.
 
 - Patch / README: `https://github.com/B3DDD/freehand-conversation-recall`
@@ -115,8 +115,8 @@ Freehand 用得越久越有价值，但用得越久，也越难记起某个想�
 
 - 引擎：`freehand/recall.py` —— 仅标准库，Python 3.9+。全历史提取（journal 优先、rewind 生效、transcript 兜底）、确定性模糊打分（中文二元组、英文词 + 字符三元组、平滑 DF、覆盖/顺序/标题/短语）、带角色的片段、增量缓存（`$FREEHAND_HOME/storages/conversation-recall/`）。
 - 服务端：`server.py` 的一小段新增（`Hub.recall` + `GET /api/recall`）。
-- 界面：`web/index.html`、`web/app.js`、`web/app.css`，以及 `web/i18n.js` 的一行（让浮窗不被自动翻译）；支持中英双语，沿用现有主题变量（浅色/深色）。
-- 测试：7 项离线单测全部通过（全历史提取 + rewind、思考/工具/输出命中、中文模糊与弱匹配拒绝、英文查询、缓存刷新/损坏回退、标题兜底、回收站可选）。
+- 界面：`web/index.html`、`web/app.js`、`web/app.css`、`web/i18n.js`（浮窗排除出自动翻译，新增 11 个词条进源词表并补齐所有语言包）；沿用现有主题变量（浅色/深色）。
+- 测试：8 项离线 pytest 全部通过（全历史提取 + rewind、思考/工具/输出命中、中文模糊与弱匹配拒绝、英文查询、缓存刷新/损坏回退、标题兜底、回收站可选，以及 `/api/recall` 的鉴权与端到端往返）；`pyflakes` 与语言词表检查通过。
 - 本机实测（7 个真实会话，0.2.2）：索引含 7 条用户 / 31 条回答 / 46 条思考 / 52 条工具调用 / 49 条输出消息；搜「索引」命中 2 个会话，其中一条只在命令输出里命中；点击命中后打开会话，高亮 23 处并展开 2 个折叠工作块。
 
 - 补丁 / 说明：`https://github.com/B3DDD/freehand-conversation-recall`
