@@ -1,5 +1,7 @@
 # Freehand conversation-recall —— 界面功能补丁（基于 Freehand 0.2.2）
 
+> Upstream feature request: [microsoft/FreeHand#1393](https://github.com/microsoft/FreeHand/issues/1393)（已提交，label: enhancement）
+
 把 DSH 里的「全对话历史模糊搜索」做成 Freehand **内置界面功能**：侧栏「Recall」按钮 + `Ctrl/⌘+Shift+K`
 浮窗，跨项目搜索**整个会话历史**，结果带高亮片段，点击即打开会话并定位、高亮命中的那段文字。
 
